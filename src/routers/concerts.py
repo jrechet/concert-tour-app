@@ -7,7 +7,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy import case, func
@@ -18,6 +18,8 @@ from ..config import CITY_SEARCH_DEBOUNCE_MS, DEFAULT_PAGE_SIZE, LOW_STOCK_THRES
 from ..database import get_db, get_reference_time
 from ..models import Concert, LineupEntry, TicketTier, Tour, Venue
 from ..models.exceptions import ConcertDateInPastError, ConcertNotCancelledError
+from ..repositories.concert_export_queries import fetch_concert_export_rows
+from ..services.concert_csv_export import rows_to_csv
 from ..schemas import (
     ConcertDateRangeQuery,
     ConcertDuplicateRequest,
@@ -52,7 +54,6 @@ from ..services.concerts_service import (
     InsufficientSoldTicketsError,
     InvalidDateError,
     apply_price_filter,
-    generate_concerts_csv,
     get_concert_occupancy,
     get_concerts_between_dates,
     get_next_concert,
@@ -90,6 +91,7 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
 TRUTHY_VALUES = {"true", "1", "yes", "on"}
+EXPORT_CSV_FILENAME = "concerts.csv"
 
 
 @upcoming_router.get("/upcoming", response_model=List[ConcertOut])
@@ -382,15 +384,20 @@ def get_next_concert_endpoint(
 
 @api_router.get("/export.csv")
 def export_concerts_csv(db: Session = Depends(get_db)):
-    """Stream every concert as a CSV file with columns date, city, venue, tour.
+    """Export every concert as a CSV file with columns date, city, venue, tour.
 
     Registered ahead of `/{concert_id}` so the literal `export.csv` path
-    segment isn't swallowed as a concert ID.
+    segment isn't swallowed as a concert ID. Returns 200 with a header-only
+    body (not a 404) when there are no concerts. Row fetching and CSV
+    formatting are delegated entirely to `fetch_concert_export_rows` and
+    `rows_to_csv`.
     """
-    return StreamingResponse(
-        generate_concerts_csv(db),
-        media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=concerts.csv"},
+    rows = fetch_concert_export_rows(db)
+    body = rows_to_csv(rows)
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{EXPORT_CSV_FILENAME}"'},
     )
 
 

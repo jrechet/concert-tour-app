@@ -17,7 +17,7 @@ class TestConcertsExportCsv:
 
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("text/csv")
-        assert response.headers["content-disposition"] == "attachment; filename=concerts.csv"
+        assert response.headers["content-disposition"] == 'attachment; filename="concerts.csv"'
         assert response.text == "date,city,venue,tour\r\n"
 
     def test_rows_match_seeded_concerts(self, client, db_session):
