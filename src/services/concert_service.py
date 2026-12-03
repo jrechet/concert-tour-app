@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import Concert, ConcertStatus, LineupEntry
+from ..core.config import OCCUPANCY_PERCENTAGE_PRECISION
+from ..models import Concert, ConcertStatus, LineupEntry, Venue
+from ..schemas.occupancy import OccupancyResponse
 from .concerts_service import ConcertNotFoundError
 
 # Length of the "coming week" window used by `get_concerts_for_week`, in days.
@@ -51,6 +53,47 @@ def list_upcoming_concerts(db: Session, today: Optional[date] = None) -> List[Co
         .filter(Concert.date_time >= start_of_today)
         .order_by(Concert.date_time.asc(), Concert.id.asc())
         .all()
+    )
+
+
+def get_concert_occupancy(db: Session, concert_id: int) -> Optional[OccupancyResponse]:
+    """Compute ticket sales relative to venue capacity for a single concert,
+    independently of the HTTP layer.
+
+    Loads the concert joined with its venue and selects only
+    `Concert.tickets_sold` (the running count already excluding any
+    cancelled/refunded tickets, maintained by `sell_tickets`/
+    `refund_tickets`) and `Venue.capacity` as scalars, so no full `Concert`/
+    `Venue` row -- let alone individual ticket rows -- is loaded into
+    Python just to read two columns.
+
+    Returns `None` when no concert with `concert_id` exists. `percentage_sold`
+    is `None` when the venue's `capacity` is `None` or `0`, since a
+    percentage can't be computed without a positive capacity; otherwise it's
+    `tickets_sold / capacity * 100`, rounded to `OCCUPANCY_PERCENTAGE_PRECISION`
+    decimal places.
+    """
+    row = (
+        db.query(Concert.tickets_sold, Venue.capacity)
+        .join(Venue, Concert.venue_id == Venue.id)
+        .filter(Concert.id == concert_id)
+        .first()
+    )
+    if row is None:
+        return None
+
+    tickets_sold, capacity = row
+    percentage_sold = (
+        round(tickets_sold / capacity * 100, OCCUPANCY_PERCENTAGE_PRECISION)
+        if capacity
+        else None
+    )
+
+    return OccupancyResponse(
+        concert_id=concert_id,
+        tickets_sold=tickets_sold,
+        capacity=capacity,
+        percentage_sold=percentage_sold,
     )
 
 
