@@ -15,7 +15,7 @@ class OccupancyResponse(BaseModel):
     """
 
     concert_id: int = Field(..., description="Unique concert identifier")
-    tickets_sold: int = Field(..., description="Number of tickets sold for this concert")
+    tickets_sold: int = Field(..., ge=0, description="Number of tickets sold for this concert")
     capacity: Optional[int] = Field(None, description="Venue capacity; null when unknown")
     percentage_sold: Optional[float] = Field(
         None,
