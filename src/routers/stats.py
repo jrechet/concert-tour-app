@@ -29,13 +29,17 @@ from ..schemas import (
     WeekdayStatsResponse,
     YearStats,
 )
-from ..services.stats import get_cancellation_stats, get_concerts_per_year, get_revenue_by_month
+from ..services.stats import (
+    count_concerts_by_country,
+    get_cancellation_stats,
+    get_concerts_per_year,
+    get_revenue_by_month,
+)
 from ..services.stats_service import (
     count_concerts_per_artist,
     get_busiest_venues,
     get_capacity_stats,
     get_concert_count,
-    get_concert_counts_by_country,
     get_concert_counts_by_month,
     get_concerts_per_weekday,
     get_distinct_cities,
@@ -82,10 +86,7 @@ def get_countries_stats(db: Session = Depends(get_db)):
     non-cancelled concerts (or no concerts at all) is omitted from the
     response rather than appearing with a count of 0.
     """
-    return [
-        CountryConcertCount(country=country, concert_count=count)
-        for country, count in get_concert_counts_by_country(db)
-    ]
+    return count_concerts_by_country(db)
 
 
 @router.get("/months", response_model=List[MonthlyConcertCount])
