@@ -29,7 +29,7 @@ class Venue(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(200), nullable=False)
     city = Column(String(100), nullable=False)
-    country = Column(String(100), nullable=False)
+    country = Column(String(100), nullable=False, index=True)
     capacity = Column(Integer, nullable=True)
 
     @validates("name")
@@ -37,6 +37,13 @@ class Venue(Base):
         """Reject an empty or whitespace-only name, mirroring `VenueCreate`/`VenueUpdate`."""
         if value is None or not value.strip():
             raise ValueError("name must not be empty or whitespace")
+        return value
+
+    @validates("country")
+    def validate_country(self, key, value):
+        """Reject an empty or whitespace-only country, mirroring `validate_name`."""
+        if value is None or not value.strip():
+            raise ValueError("country must not be empty or whitespace")
         return value
 
     @validates("capacity")
