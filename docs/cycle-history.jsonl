@@ -158,3 +158,4 @@
 {"timestamp":"2026-11-28T17:16:37.759679+00:00","date":"2026-11-28","repo":"jrechet/concert-tour-app","tokens":2854,"cost_usd":2.7471,"prs_opened":2,"prs_merged":2,"demo_status":"green","pr_numbers":[1073,1074]}
 {"timestamp":"2026-12-02T04:33:54.874219+00:00","date":"2026-12-02","repo":"jrechet/concert-tour-app","tokens":3515,"cost_usd":3.8288,"prs_opened":3,"prs_merged":3,"demo_status":"green","pr_numbers":[1080,1081,1082]}
 {"timestamp":"2026-12-03T09:40:29.785876+00:00","date":"2026-12-03","repo":"jrechet/concert-tour-app","tokens":2919,"cost_usd":3.9177,"prs_opened":3,"prs_merged":3,"demo_status":"green","pr_numbers":[1087,1088,1089]}
+{"timestamp":"2026-12-04T16:28:02.285640+00:00","date":"2026-12-04","repo":"jrechet/concert-tour-app","tokens":2806,"cost_usd":5.1986,"prs_opened":3,"prs_merged":3,"demo_status":"green","pr_numbers":[1095,1096,1097]}
