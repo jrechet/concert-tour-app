@@ -5,10 +5,11 @@ from typing import List
 from sqlalchemy import Integer, func
 from sqlalchemy.orm import Session
 
-from ..models import Concert, Tour
+from ..models import Concert, ConcertStatus, Tour, Venue
 from ..schemas.stats import (
     CANCELLATION_RATE_PRECISION,
     CancellationStatsResponse,
+    CountryConcertCount,
     MonthlyRevenue,
     TourCancellationCount,
     YearStats,
@@ -92,6 +93,29 @@ def get_cancellation_stats(db: Session) -> CancellationStatsResponse:
         cancellation_rate=cancellation_rate,
         by_tour=by_tour,
     )
+
+
+def count_concerts_by_country(db: Session) -> List[CountryConcertCount]:
+    """Return per-country non-cancelled concert counts, in one query,
+    ordered by `concert_count` descending then `country` ascending.
+
+    Cancelled concerts are excluded in the `WHERE` clause via `Concert.status`'s
+    `ConcertStatus` enum member (never a raw string), so a country whose only
+    concerts are cancelled is absent from the result rather than appearing
+    with a count of 0.
+    """
+    rows = (
+        db.query(
+            Venue.country.label("country"),
+            func.count(Concert.id).label("concert_count"),
+        )
+        .join(Concert, Concert.venue_id == Venue.id)
+        .filter(Concert.status != ConcertStatus.cancelled)
+        .group_by(Venue.country)
+        .order_by(func.count(Concert.id).desc(), Venue.country.asc())
+        .all()
+    )
+    return [CountryConcertCount(country=row.country, concert_count=row.concert_count) for row in rows]
 
 
 def get_concerts_per_year(db: Session) -> List[YearStats]:

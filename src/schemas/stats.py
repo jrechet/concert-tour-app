@@ -78,6 +78,7 @@ class CountryConcertCount(BaseModel):
 
     class Config:
         """Pydantic configuration."""
+        from_attributes = True
         schema_extra = {
             "example": {
                 "country": "USA",
