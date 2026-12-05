@@ -26,12 +26,13 @@ from ..schemas import (
     TourStatus,
     TourSummary,
     TourSummaryRead,
-    TourRevenue,
+    TourRevenueReport,
 )
 from ..schemas.concert import NextConcertResponse
 from ..services.calendar_service import build_tour_calendar
 from ..services.exceptions import NoUpcomingConcert, TourNotFound
 from ..services.occupancy import TourNotFoundError as OccupancyTourNotFoundError, get_tour_occupancy
+from ..services.revenue_service import get_tour_revenue
 from ..services.tour_service import (
     TourConflictError,
     TourNotFoundError,
@@ -40,7 +41,6 @@ from ..services.tour_service import (
     get_next_concert,
     get_sold_out_tours,
     get_tour_cities,
-    get_tour_revenue,
     get_tour_span,
     list_cancelled_tours,
     search_tours_by_artist,
@@ -284,7 +284,7 @@ def get_tour_calendar(tour_id: int, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/{tour_id}/revenue", response_model=TourRevenue)
+@router.get("/{tour_id}/revenue", response_model=TourRevenueReport)
 def get_tour_revenue_endpoint(tour_id: int, db: Session = Depends(get_db)):
     """Retrieve total ticket revenue for a tour and the concert count it covers.
 
