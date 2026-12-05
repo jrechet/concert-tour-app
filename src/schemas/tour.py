@@ -3,15 +3,16 @@ Pydantic schemas for Tour entities.
 """
 
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import Enum
 from typing import List, Optional
-from pydantic import BaseModel, ConfigDict, Field, validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, validator
 
 from ..models.tour import TOUR_NAME_MAX_LENGTH
 
 TOUR_CANCEL_REASON_MAX_LENGTH = 500
 OCCUPANCY_PERCENTAGE_PRECISION = 2
+TOUR_REVENUE_DECIMAL_PLACES = 2
 
 
 class TourStatus(str, Enum):
@@ -407,5 +408,33 @@ class TourRevenue(BaseModel):
             "example": {
                 "revenue": "13000.00",
                 "concert_count": 2
+            }
+        }
+
+
+class TourRevenueReport(BaseModel):
+    """Schema for the tour revenue report API response."""
+
+    tour_id: int = Field(..., description="Unique tour identifier")
+    total_revenue: Decimal = Field(
+        ..., ge=0, description="Total ticket revenue summed across the tour's counted concerts"
+    )
+    concerts_counted: int = Field(..., ge=0, description="Number of concerts the revenue was summed over")
+
+    @field_validator("total_revenue")
+    @classmethod
+    def quantize_total_revenue(cls, v: Decimal) -> Decimal:
+        """Round to `TOUR_REVENUE_DECIMAL_PLACES` decimal places so the
+        serialized value always carries the same precision as money,
+        regardless of how many decimals the summed input had."""
+        return v.quantize(Decimal(10) ** -TOUR_REVENUE_DECIMAL_PLACES, rounding=ROUND_HALF_UP)
+
+    class Config:
+        """Pydantic configuration."""
+        schema_extra = {
+            "example": {
+                "tour_id": 1,
+                "total_revenue": "13000.00",
+                "concerts_counted": 2
             }
         }
