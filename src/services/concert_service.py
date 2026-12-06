@@ -259,6 +259,39 @@ def get_concerts_for_week(db: Session, now: Optional[datetime] = None) -> List[C
     )
 
 
+def get_next_concert(db: Session, now: Optional[datetime] = None) -> Optional[Concert]:
+    """Return the single soonest non-cancelled concert starting at or
+    after `now`, with its venue eager-loaded, or `None` when there is no
+    such concert.
+
+    `now` defaults to the current timezone-aware UTC instant, but can be
+    injected by callers (e.g. tests) to control the clock. `Concert.date_time`
+    is stored naive, under the same naive-means-UTC convention used by
+    `get_concerts_for_week`, so an aware `now` is converted to UTC and
+    stripped of its tzinfo before being compared against the column.
+
+    Excludes `ConcertStatus.cancelled` concerts via the model's enum member
+    (never a raw string), so model/migration casing can't drift this filter
+    out of sync. The venue is eager-loaded via `joinedload` so reading
+    `venue` on the result does not issue an extra query.
+    """
+    reference = now if now is not None else datetime.now(timezone.utc)
+    if reference.tzinfo is not None:
+        reference = reference.astimezone(timezone.utc).replace(tzinfo=None)
+
+    return (
+        db.query(Concert)
+        .options(joinedload(Concert.venue))
+        .filter(
+            Concert.date_time >= reference,
+            Concert.status != ConcertStatus.cancelled,
+        )
+        .order_by(Concert.date_time.asc())
+        .limit(1)
+        .first()
+    )
+
+
 def duplicate_concert(db: Session, concert_id: int, date_time: datetime) -> Concert:
     """Duplicate a concert onto a new `date_time`, carrying over its tour,
     venue, ticket price, and lineup.
