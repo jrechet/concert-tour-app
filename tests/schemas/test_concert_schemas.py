@@ -2,14 +2,21 @@
 Unit tests for the ConcertPriceUpdate and ArtistConcertRead Pydantic schemas.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
 from src.models import Concert, Tour, Venue
-from src.schemas.concert import ArtistConcertRead, ConcertPriceUpdate, NextConcertResponse
+from src.models.concert import ConcertStatus
+from src.schemas.concert import (
+    ArtistConcertRead,
+    ConcertPriceUpdate,
+    NextConcertDetailResponse,
+    NextConcertResponse,
+    NextConcertVenueResponse,
+)
 
 
 class TestConcertPriceUpdate:
@@ -150,3 +157,59 @@ class TestNextConcertResponse:
         assert response.venue_name == "Wembley Stadium"
         assert response.venue_city == "London"
         assert response.tickets_remaining == 120
+
+
+class TestNextConcertDetailResponse:
+    """Test cases for the `NextConcertDetailResponse` schema used by
+    `GET /api/v1/concerts/next`."""
+
+    def _build_concert(self, db_session):
+        tour = Tour(
+            name="World Tour",
+            artist="Test Artist",
+            start_date=datetime(2024, 1, 1).date(),
+            end_date=datetime(2024, 12, 31).date(),
+        )
+        venue = Venue(name="Wembley Stadium", city="London", country="UK", capacity=90000)
+        db_session.add_all([tour, venue])
+        db_session.commit()
+
+        concert = Concert(
+            tour_id=tour.id,
+            venue_id=venue.id,
+            date_time=datetime(2024, 7, 15, 20, 0, tzinfo=timezone.utc),
+        )
+        db_session.add(concert)
+        db_session.commit()
+        db_session.refresh(concert)
+        return concert
+
+    def test_next_concert_response_from_orm_object_includes_venue_and_city(self, db_session):
+        concert = self._build_concert(db_session)
+
+        response = NextConcertDetailResponse.model_validate(concert)
+
+        assert response.id == concert.id
+        assert response.title == "World Tour"
+        assert response.status == ConcertStatus.scheduled
+        assert response.venue == NextConcertVenueResponse(
+            id=concert.venue.id, name="Wembley Stadium", city="London"
+        )
+
+    def test_next_concert_response_serializes_start_datetime_as_iso8601_utc(self, db_session):
+        concert = self._build_concert(db_session)
+
+        response = NextConcertDetailResponse.model_validate(concert)
+        dumped = response.model_dump(mode="json")
+
+        assert dumped["start_datetime"] == "2024-07-15T20:00:00Z"
+
+    def test_next_concert_response_rejects_missing_required_fields(self):
+        class _ConcertMissingStartDatetime:
+            id = 1
+            tour = type("Tour", (), {"name": "World Tour"})()
+            status = ConcertStatus.scheduled
+            venue = type("Venue", (), {"id": 1, "name": "Wembley Stadium", "city": "London"})()
+
+        with pytest.raises(ValidationError):
+            NextConcertDetailResponse.model_validate(_ConcertMissingStartDatetime())
