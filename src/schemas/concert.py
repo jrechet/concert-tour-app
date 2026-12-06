@@ -5,7 +5,17 @@ Pydantic schemas for Concert entities.
 import os
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
-from pydantic import AliasPath, BaseModel, ConfigDict, Field, field_validator, model_validator, root_validator, validator
+from pydantic import (
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+    root_validator,
+    validator,
+)
 from decimal import Decimal
 
 from ..models.concert import ConcertStatus
@@ -407,6 +417,56 @@ class NextConcertResponse(BaseModel):
     venue_name: str = Field(..., min_length=1, description="Name of the venue hosting this concert")
     venue_city: str = Field(..., min_length=1, description="City of the venue hosting this concert")
     tickets_remaining: int = Field(..., ge=0, description="Number of tickets still available")
+
+
+class NextConcertVenueResponse(BaseModel):
+    """Venue details nested in `NextConcertDetailResponse`.
+
+    `city` comes from the venue relationship (the `Venue.city` column),
+    not a duplicate field stored on `Concert` itself.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(..., description="Unique venue identifier")
+    name: str = Field(..., description="Venue name")
+    city: str = Field(..., description="City the venue is located in")
+
+
+class NextConcertDetailResponse(BaseModel):
+    """Schema for the next-concert payload returned by `GET /api/v1/concerts/next`.
+
+    Named `NextConcertDetailResponse` rather than `NextConcertResponse` to
+    avoid colliding with the unrelated, already-shipped `NextConcertResponse`
+    above (the flat schema used by `GET /api/v1/tours/{id}/next`, added for
+    issue #1005); the two endpoints need different payload shapes. `title`
+    is sourced from the concert's parent tour, matching the convention used
+    by `ConcertSummary`/`ConcertWeekItem`. `start_datetime` is always
+    serialized as ISO-8601 UTC, regardless of the naive (assumed UTC) or
+    aware value stored in the database.
+    """
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: int = Field(..., description="Unique concert identifier")
+    title: str = Field(
+        ..., validation_alias=AliasPath("tour", "name"), description="Title of the tour this concert belongs to"
+    )
+    start_datetime: datetime = Field(
+        ..., validation_alias="date_time", description="Concert start date and time, in ISO-8601 UTC"
+    )
+    status: ConcertStatus = Field(..., description="Concert lifecycle status")
+    venue: NextConcertVenueResponse = Field(..., description="Venue hosting this concert")
+
+    @field_serializer("start_datetime")
+    def serialize_start_datetime_as_utc(self, value: datetime) -> str:
+        """Render `start_datetime` as ISO-8601 UTC, treating a naive value
+        as already being UTC rather than the local timezone."""
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        else:
+            value = value.astimezone(timezone.utc)
+        return value.isoformat().replace("+00:00", "Z")
 
 
 class ConcertSummary(BaseModel):
