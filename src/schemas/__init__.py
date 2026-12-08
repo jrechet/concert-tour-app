@@ -5,6 +5,7 @@ Pydantic schemas for API request/response validation.
 from .artist import ArtistSummary
 from .tour import (
     TourStatus,
+    TourListQuery,
     TourCreate,
     TourUpdate,
     TourRename,
@@ -98,6 +99,7 @@ __all__ = [
     "VenueConcertRead",
     "VenueDetailRead",
     "TourStatus",
+    "TourListQuery",
     "TourCreate",
     "TourUpdate",
     "TourRename",

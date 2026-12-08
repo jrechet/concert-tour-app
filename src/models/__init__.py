@@ -1,7 +1,7 @@
 """SQLAlchemy models package."""
 
 from ..database import Base
-from .tour import Tour
+from .tour import Tour, TourStatus
 from .venue import Venue
 from .concert import Concert, ConcertStatus
 from .artist import Artist
@@ -12,6 +12,7 @@ from .ticket_tier import TicketTier
 __all__ = [
     "Base",
     "Tour",
+    "TourStatus",
     "Venue",
     "Concert",
     "ConcertStatus",
