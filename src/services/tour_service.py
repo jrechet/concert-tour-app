@@ -328,6 +328,20 @@ def uncancel_tour(db: Session, tour_id: int) -> Tour:
     return tour
 
 
+def list_tours(db: Session, status: Optional[TourStatus] = None) -> List[Tour]:
+    """Return tours, optionally filtered by status.
+
+    When `status` is given, only tours whose `status` matches it are
+    returned (an empty list, not an error, when none match). When
+    `status` is `None`, every tour is returned, in the same order as the
+    unfiltered `db.query(Tour).all()`.
+    """
+    query = db.query(Tour)
+    if status is not None:
+        query = query.filter(Tour.status == status)
+    return query.all()
+
+
 def list_cancelled_tours(db: Session) -> List[TourSummaryRead]:
     """Return every cancelled tour paired with its total concert count.
 

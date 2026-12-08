@@ -6,12 +6,14 @@ from decimal import Decimal
 import pytest
 
 from src.models import Concert, Tour
+from src.schemas.tour import TourStatus
 from src.services.tour_service import (
     TourNotFoundError,
     duplicate_tour,
     get_tour_cities,
     get_tour_revenue,
     get_tour_span,
+    list_tours,
 )
 from tests.fixtures.dashboard_fixtures import create_concert, create_tour, create_venues
 
@@ -201,3 +203,72 @@ class TestDuplicateTour:
 
         assert result is None
         assert db_session.query(Tour).count() == 0
+
+
+class TestListTours:
+    """Coverage for `list_tours`."""
+
+    @pytest.fixture
+    def seeded_tours(self, db_session):
+        """One tour per `TourStatus` member, plus two extra `planned` tours."""
+        planned = [
+            create_tour(
+                db_session, "Unannounced Tour", "TBD Collective",
+                BASE_TIME.date(), BASE_TIME.date(), TourStatus.PLANNED.value,
+            ),
+            create_tour(
+                db_session, "Homecoming Revival Tour", "The Midnight Collective",
+                BASE_TIME.date(), BASE_TIME.date(), TourStatus.PLANNED.value,
+            ),
+            create_tour(
+                db_session, "Opening Night Tour", "Nova Reyes",
+                BASE_TIME.date(), BASE_TIME.date(), TourStatus.PLANNED.value,
+            ),
+        ]
+        active = create_tour(
+            db_session, "Neon Skyline World Tour", "Aurora Belle",
+            BASE_TIME.date(), BASE_TIME.date(), TourStatus.ACTIVE.value,
+        )
+        completed = create_tour(
+            db_session, "River Stone Farewell Tour", "River Stone",
+            BASE_TIME.date(), BASE_TIME.date(), TourStatus.COMPLETED.value,
+        )
+        return {"planned": planned, "active": active, "completed": completed}
+
+    def test_filters_by_active_status(self, db_session, seeded_tours):
+        result = list_tours(db_session, status=TourStatus.ACTIVE)
+
+        assert [t.id for t in result] == [seeded_tours["active"].id]
+
+    def test_filters_by_completed_status(self, db_session, seeded_tours):
+        result = list_tours(db_session, status=TourStatus.COMPLETED)
+
+        assert [t.id for t in result] == [seeded_tours["completed"].id]
+
+    def test_filters_by_planned_status_returns_all_matching(self, db_session, seeded_tours):
+        result = list_tours(db_session, status=TourStatus.PLANNED)
+
+        assert {t.id for t in result} == {t.id for t in seeded_tours["planned"]}
+
+    def test_status_with_no_matching_rows_returns_empty_list(self, db_session, seeded_tours):
+        extra_completed = db_session.query(Tour).filter(
+            Tour.status == TourStatus.COMPLETED.value
+        ).all()
+        for tour in extra_completed:
+            db_session.delete(tour)
+        db_session.commit()
+
+        result = list_tours(db_session, status=TourStatus.COMPLETED)
+
+        assert result == []
+
+    def test_no_status_returns_every_seeded_tour(self, db_session, seeded_tours):
+        result = list_tours(db_session, status=None)
+
+        expected_ids = {
+            *(t.id for t in seeded_tours["planned"]),
+            seeded_tours["active"].id,
+            seeded_tours["completed"].id,
+        }
+        assert {t.id for t in result} == expected_ids
+        assert len(result) == len(expected_ids)
