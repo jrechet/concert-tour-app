@@ -1,5 +1,6 @@
-"""Tests for `POST /api/v1/tours/{tour_id}/uncancel` and
-`PATCH /api/v1/tours/{tour_id}` (rename)."""
+"""Tests for `POST /api/v1/tours/{tour_id}/uncancel`,
+`PATCH /api/v1/tours/{tour_id}` (rename), and the `status` query parameter
+on `GET /api/v1/tours`."""
 
 from datetime import datetime, timedelta
 
@@ -136,3 +137,97 @@ class TestRenameTourEndpoint:
 
         assert response.status_code == 404
         assert response.json() == {"detail": "Tour not found"}
+
+
+class TestGetToursStatusFilter:
+    """Coverage for the `status` query parameter on `GET /api/v1/tours`."""
+
+    def _seed_one_tour_per_status(self, db_session):
+        venues = create_venues(db_session, count=1)
+        base_time = datetime(2024, 6, 15, 18, 0, 0)
+        tours = {
+            status: create_tour(
+                db_session, f"{status.title()} Tour", "Test Artist",
+                base_time.date(), (base_time + timedelta(days=30)).date(), status,
+            )
+            for status in ("planned", "active", "completed")
+        }
+        for status, tour in tours.items():
+            create_concert(db_session, tour, venues[0], day_offset=5, ticket_price="80.00", base_time=base_time)
+        return tours
+
+    def test_filter_by_planned_returns_only_planned(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours?status=planned")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["status"] == "planned"
+
+    def test_filter_by_active_returns_only_active(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours?status=active")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["status"] == "active"
+
+    def test_filter_by_completed_returns_only_completed(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours?status=completed")
+
+        assert response.status_code == 200
+        body = response.json()
+        assert len(body) == 1
+        assert body[0]["status"] == "completed"
+
+    def test_no_status_parameter_returns_every_tour(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours")
+
+        assert response.status_code == 200
+        assert len(response.json()) == 3
+
+    def test_unknown_status_value_returns_422_naming_status(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours?status=cancelled")
+
+        assert response.status_code == 422
+        errors = response.json()["detail"]
+        assert any(error["loc"][-1] == "status" for error in errors)
+
+    def test_empty_status_value_returns_422(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours?status=")
+
+        assert response.status_code == 422
+        errors = response.json()["detail"]
+        assert any(error["loc"][-1] == "status" for error in errors)
+
+    def test_wrong_case_status_value_returns_422(self, client, db_session):
+        self._seed_one_tour_per_status(db_session)
+
+        response = client.get("/api/v1/tours?status=ACTIVE")
+
+        assert response.status_code == 422
+        errors = response.json()["detail"]
+        assert any(error["loc"][-1] == "status" for error in errors)
+
+    def test_valid_status_matching_no_tour_returns_200_empty_list(self, client, db_session):
+        create_tour(
+            db_session, "Planned Tour", "Test Artist",
+            datetime(2024, 6, 1).date(), datetime(2024, 7, 1).date(), "planned",
+        )
+
+        response = client.get("/api/v1/tours?status=completed")
+
+        assert response.status_code == 200
+        assert response.json() == []

@@ -43,6 +43,7 @@ from ..services.tour_service import (
     get_tour_cities,
     get_tour_span,
     list_cancelled_tours,
+    list_tours,
     search_tours_by_artist,
     uncancel_tour,
 )
@@ -74,12 +75,16 @@ def get_tours(
     status: Optional[TourStatus] = Query(None, description="Filter tours by status"),
     db: Session = Depends(get_db)
 ):
-    """Retrieve all tours with pagination, optionally filtered by status."""
-    query = db.query(Tour)
-    if status is not None:
-        query = query.filter(Tour.status == status.value)
-    tours = query.offset(skip).limit(limit).all()
-    return tours
+    """Retrieve all tours with pagination, optionally filtered by status.
+
+    `status`, when given, must be a `TourStatus` member (`planned`,
+    `active`, or `completed`); FastAPI's own request-validation handler
+    rejects anything else (including an empty string or mismatched case)
+    with a 422 naming `status`, before this body ever runs. Returns 200
+    with an empty list when a valid status matches no tour, never 404.
+    """
+    tours = list_tours(db, status)
+    return tours[skip: skip + limit]
 
 
 @router.get("/search", response_model=List[TourRead])
