@@ -4,23 +4,25 @@ Pydantic schemas for Tour entities.
 
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
-from enum import Enum
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, validator
 
-from ..models.tour import TOUR_NAME_MAX_LENGTH
+from ..models.tour import TOUR_NAME_MAX_LENGTH, TourStatus
 
 TOUR_CANCEL_REASON_MAX_LENGTH = 500
 OCCUPANCY_PERCENTAGE_PRECISION = 2
 TOUR_REVENUE_DECIMAL_PLACES = 2
 
 
-class TourStatus(str, Enum):
-    """Valid values for `Tour.status`, used for query-parameter validation."""
+class TourListQuery(BaseModel):
+    """Query parameters accepted by `GET /api/v1/tours`.
 
-    PLANNED = "planned"
-    ACTIVE = "active"
-    COMPLETED = "completed"
+    Validating `status` here, rather than passing the raw query string
+    straight through to the `Tour.status` filter, rejects an
+    out-of-vocabulary value before it ever reaches the data layer.
+    """
+
+    status: Optional[TourStatus] = Field(None, description="Filter tours by status")
 
 
 class TourCreate(BaseModel):
