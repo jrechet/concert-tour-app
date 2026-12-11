@@ -23,3 +23,13 @@ class ConcertDateInPastError(Exception):
     def __init__(self, detail: str):
         self.detail = detail
         super().__init__(detail)
+
+
+class ConcertAlreadyCancelledError(Exception):
+    """Raised by `Concert.cancel()` when `status` is already
+    `ConcertStatus.cancelled`.
+    """
+
+    def __init__(self, detail: str):
+        self.detail = detail
+        super().__init__(detail)
