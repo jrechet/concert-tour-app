@@ -7,7 +7,11 @@ from sqlalchemy.orm import relationship, validates
 
 from ..config import ALMOST_SOLD_OUT_THRESHOLD
 from ..database import Base, get_reference_time
-from .exceptions import ConcertDateInPastError, ConcertNotCancelledError
+from .exceptions import (
+    ConcertAlreadyCancelledError,
+    ConcertDateInPastError,
+    ConcertNotCancelledError,
+)
 
 
 class ConcertStatus(str, enum.Enum):
@@ -40,6 +44,7 @@ class Concert(Base):
     tickets_sold = Column(Integer, nullable=False, default=0)
     is_cancelled = Column(Boolean, nullable=False, default=False, server_default="0")
     cancellation_reason = Column(String(500), nullable=True)
+    cancelled_at = Column(DateTime, nullable=True)
     cancelled_with_tour = Column(Boolean, nullable=False, default=False, server_default="0")
     notes = Column(String(500), nullable=True, default=None)
     status = Column(
@@ -202,6 +207,37 @@ class Concert(Base):
         negative once the concert's date has passed.
         """
         return (self.date_time.date() - get_reference_time().date()).days
+
+    def cancel(self, reason: str):
+        """Cancel this concert with `reason`, in place.
+
+        The sanctioned way to cancel a concert with a reason -- callers
+        should not hand-set `status`/`cancellation_reason`/`cancelled_at`
+        themselves. Raises `ConcertAlreadyCancelledError` when `status` is
+        already `ConcertStatus.cancelled`, checked first so a concert that
+        is both already cancelled and given a blank reason always raises
+        that error, never the blank-reason one. Raises `ValueError` when
+        `reason` is `None`, empty, or whitespace-only.
+
+        On success, sets `status` to `ConcertStatus.cancelled`, stores the
+        stripped `reason` on `cancellation_reason`, and stamps
+        `cancelled_at` with `get_reference_time()` (so callers can control
+        "now" the same way `uncancel()`'s past-date check does). Also sets
+        the legacy `is_cancelled` flag to keep it from diverging from
+        `status` -- `_enforce_cancellation_consistency` below would
+        otherwise wipe `cancellation_reason` back out on flush, since that
+        invariant is keyed on `is_cancelled`, not `status`.
+        """
+        if self.status == ConcertStatus.cancelled:
+            raise ConcertAlreadyCancelledError("Concert is already cancelled")
+
+        if reason is None or not reason.strip():
+            raise ValueError("cancellation_reason must be a non-empty string")
+
+        self.status = ConcertStatus.cancelled
+        self.cancellation_reason = reason.strip()
+        self.cancelled_at = get_reference_time()
+        self.is_cancelled = True
 
     def uncancel(self):
         """Restore a cancelled concert to `ConcertStatus.scheduled`, in place.
