@@ -257,13 +257,17 @@ def cancel_tour(
     "Upcoming" means scheduled today or later, compared by calendar date
     against `reference_time` (defaulting to `get_reference_time()` when
     omitted), so a concert on the same calendar day counts as upcoming.
-    Past concerts and concerts already marked cancelled are left
-    untouched. Each newly cancelled concert gets `reason` stored on
-    `cancellation_reason` and `cancelled_with_tour` set to `True`, so
-    `uncancel_tour` can later tell them apart from independently
-    cancelled concerts. Raises `TourNotFoundError` when no tour with
-    `tour_id` exists. Commits once and returns the count of concerts
-    newly cancelled by this call.
+    Past concerts and concerts already cancelled (`status ==
+    ConcertStatus.cancelled`) are left untouched. Each matching concert is
+    cancelled through `Concert.cancel()`, the sanctioned model helper,
+    which stores `reason` on `cancellation_reason` and keeps `status`/
+    `is_cancelled` consistent; `cancelled_with_tour` is also set to `True`
+    on each, so `uncancel_tour` can later tell them apart from
+    independently cancelled concerts. Raises `TourNotFoundError` when no
+    tour with `tour_id` exists. The whole operation is a single
+    transaction: it commits once on success, or rolls back without
+    committing if any concert fails to cancel. Returns the count of
+    concerts newly cancelled by this call.
     """
     if reference_time is None:
         reference_time = get_reference_time()
@@ -275,18 +279,21 @@ def cancel_tour(
         db.query(Concert)
         .filter(
             Concert.tour_id == tour_id,
-            Concert.is_cancelled.is_(False),
+            Concert.status != ConcertStatus.cancelled,
             func.date(Concert.date_time) >= func.date(reference_time),
         )
         .all()
     )
 
-    for concert in concerts:
-        concert.is_cancelled = True
-        concert.cancellation_reason = reason
-        concert.cancelled_with_tour = True
+    try:
+        for concert in concerts:
+            concert.cancel(reason)
+            concert.cancelled_with_tour = True
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
-    db.commit()
     return len(concerts)
 
 
