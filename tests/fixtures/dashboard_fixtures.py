@@ -11,7 +11,7 @@ rather than a hardcoded literal like `venue_id=1`.
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from src.models import Concert, Tour, Venue
+from src.models import Concert, ConcertStatus, Tour, Venue
 
 _VENUE_TEMPLATES = [
     {"name": "Madison Square Garden", "city": "New York", "country": "USA", "capacity": 20000},
@@ -59,7 +59,11 @@ def create_concert(
     db_session, tour, venue, day_offset, ticket_price, base_time, tickets_sold=0,
     is_cancelled=False, cancellation_reason=None,
 ):
-    """Persist and return a `Concert` linked to a real tour and venue via FK."""
+    """Persist and return a `Concert` linked to a real tour and venue via FK.
+
+    `status` is derived from `is_cancelled` so the two stay consistent,
+    matching what `Concert.cancel()` would produce.
+    """
     concert = Concert(
         tour_id=tour.id,
         venue_id=venue.id,
@@ -68,6 +72,7 @@ def create_concert(
         tickets_sold=tickets_sold,
         is_cancelled=is_cancelled,
         cancellation_reason=cancellation_reason,
+        status=ConcertStatus.cancelled if is_cancelled else ConcertStatus.scheduled,
     )
     db_session.add(concert)
     db_session.commit()
